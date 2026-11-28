@@ -1,14 +1,28 @@
 # PathProbe DAG
 
-**Which tool call would actually make a parallel workflow finish sooner?** PathProbe indexes a workflow once and gives the exact modeled completion time after changing one task. Use it to rank latency work, test a slower but cheaper tool, or find the largest tool latency compatible with a deadline across recorded runs.
+**Rank the tasks that can shorten a measured workflow.** Supply each task's duration and its finish-to-start dependencies. PathProbe reports the maximum time each task could save if made instantaneous. Use the same index to test a proposed replacement duration. This model assumes jobs can start as soon as their prerequisites finish.
 
-[Try it with your own graph in the browser](https://huggingface.co/spaces/pgg-engineering/pathprobe-dag) · [Native benchmark results](bench/results-native.json) · [Million-task results](bench/results-capacity.json)
+[Try a graph in the browser](https://huggingface.co/spaces/pgg-engineering/pathprobe-dag) · [Install the Python CLI](#install-the-python-cli) · [Replay a measured workflow](#rank-a-measured-workflow)
+
+## Rank a measured workflow
+
+From this directory, run the standard-library CLI on the archived 472-task Montage astronomy workflow:
+
+```sh
+python -m pathprobe rank bench/data/montage.json --top 3
+```
+
+Task `3` took **883.583 seconds**. Making it instantaneous would save only **6.941 seconds** before a competing path took over. Task `471` took **15.828 seconds** yet had the largest recoverable saving, **10.784 seconds**. These are separate modeled edits to the same recorded graph. [Measured durations and provenance](bench/data/README.md)
+
+For a single full ranking, a simple alternative is to find one longest path and replay edits only for its members. It was the fastest Python method tested on both measured graphs. PathProbe also precomputes answers for arbitrary later duration changes. When worker capacity forces nominally parallel jobs to run serially, the observed savings can differ from the dependency model. [Ranking comparison and reproduction](bench/rank-comparison.md) · [Measured one- and two-worker Dask runs](examples/dask-hash/README.md)
 
 ## The 50 ms optimization that saves 40 ms
 
 A planner takes 10 ms, launches an 80 ms search and a 40 ms lookup in parallel, then spends 30 ms composing the result. Cutting search to 30 ms takes the workflow from **120 to 80 ms**. Lookup now sets the floor. Making search instantaneous still buys only 40 ms. Accelerating a task common to both branches can save its entire duration.
 
 ![Before and after timelines. Cutting search from 80 to 30 ms moves workflow completion from 120 to 80 ms because lookup takes 40 ms.](art/parallel-finish.svg)
+
+## Install the Python CLI
 
 Install or upgrade the Python CLI (Python 3.10+, no runtime dependencies). Version 0.1.1 checks for conflicting time units when combining workflow captures.
 
