@@ -19,6 +19,12 @@ class CliTests(unittest.TestCase):
                                 "--required", "2").stdout)
         self.assertEqual((report["impossible"], report["met"], report["limit"]), (1, 2, 40))
 
+    def test_archived_actions_traces_declare_seconds(self):
+        for path in (ROOT / "examples/actions").glob("*.jsonl"):
+            for line_number, line in enumerate(path.read_text().splitlines(), 1):
+                with self.subTest(fixture=path.name, line=line_number):
+                    self.assertEqual(json.loads(line)["source"].get("unit"), "seconds")
+
     def test_invalid_row_and_stdin(self):
         self.assertEqual(json.loads(cli("rank", "-", data='{"durations":{}, "edges":[]}').stdout)["tasks"], [])
         failure = cli("fleet", "-", "s", "--required", "1", data='{"durations":{"s":9},"edges":[]}')
