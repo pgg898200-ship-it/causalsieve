@@ -7,17 +7,30 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from compare import ROOT, host_details, load_graph, source_hash, synthetic, workload
+from compare import CachedCriticalPath, ROOT, host_details, load_graph, source_hash, synthetic, workload
+
+
+def validate_native_range(durations, edges, queries):
+    limit = 2**63 - 1
+    max_extra = max(max(0, d - durations[u]) for u, d in queries)
+    if sum(durations.values()) + max_extra <= limit:
+        return
+
+    # Parallel branches can exceed the aggregate bound without any path
+    # overflowing. Check each path bound with Python's unbounded integers.
+    graph = CachedCriticalPath(durations, edges)
+    if graph.makespan > limit:
+        raise ValueError("baseline path exceeds the native benchmark's int64 range")
+    for task, replacement in queries:
+        other = graph.extra[graph.ids[task]]
+        if other + replacement > limit:
+            raise ValueError(f"edit to {task!r} exceeds the native benchmark's int64 range")
 
 
 def run_graph(binary, label, durations, edges, args):
     ids = {task: i for i, task in enumerate(durations)}
     queries = workload(durations, args.seed, args.edits)
-    # These comparators use unchecked int64 arithmetic. Bound every possible
-    # path, including its one edited task, before launching the timing process.
-    max_extra = max(max(0, d - durations[u]) for u, d in queries)
-    if sum(durations.values()) + max_extra > 2**63 - 1:
-        raise ValueError("workload exceeds native benchmark's safe int64 bound")
+    validate_native_range(durations, edges, queries)
     lines = [f"{len(durations)} {len(edges)} {args.repeats}", " ".join(map(str, durations.values()))]
     lines.extend(f"{ids[u]} {ids[v]}" for u, v in edges)
     lines.extend(f"{ids[u]} {d}" for u, d in queries)
